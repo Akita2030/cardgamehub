@@ -1,0 +1,27 @@
+{
+  "token_hmac_secret_key": "your-centrifugo-secret-key-change-in-production",
+  "api_key": "your-centrifugo-api-key-change-in-production",
+  "admin_password": "admin-password-change-in-production",
+  "admin_secret": "admin-secret-change-in-production",
+  "port": 8000,
+  "address": "0.0.0.0",
+  "allowed_origins": ["http://localhost:3000", "http://localhost:8080"],
+  "namespaces": [
+    {
+      "name": "game",
+      "allow_subscribe_for_client": true,
+      "allow_publish_for_client": false,
+      "allow_history_for_client": true,
+      "history_size": 100,
+      "history_ttl": "60s"
+    },
+    {
+      "name": "chat",
+      "allow_subscribe_for_client": true,
+      "allow_publish_for_client": true,
+      "allow_history_for_client": true,
+      "history_size": 50,
+      "history_ttl": "30s"
+    }
+  ]
+} 

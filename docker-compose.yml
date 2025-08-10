@@ -1,0 +1,108 @@
+version: '3.8'
+
+services:
+  # PostgreSQL база данных
+  postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_DB: cardgamehub
+      POSTGRES_USER: cardgamehub
+      POSTGRES_PASSWORD: password
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cardgamehub"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Redis для кеша и состояний
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Centrifugo для WebSocket
+  centrifugo:
+    image: centrifugo/centrifugo:v5
+    command: centrifugo --config /centrifugo/config.json
+    volumes:
+      - ./centrifugo/config.json:/centrifugo/config.json
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Celery worker для асинхронных задач
+  celery_worker:
+    build: .
+    command: celery -A app.infrastructure.celery.celery_app worker --loglevel=info
+    environment:
+      - POSTGRES_HOST=postgres
+      - REDIS_HOST=redis
+      - CENTRIFUGO_HOST=centrifugo
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - .:/app
+
+  # Celery beat для периодических задач
+  celery_beat:
+    build: .
+    command: celery -A app.infrastructure.celery.celery_app beat --loglevel=info
+    environment:
+      - POSTGRES_HOST=postgres
+      - REDIS_HOST=redis
+      - CENTRIFUGO_HOST=centrifugo
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - .:/app
+
+  # Основное приложение
+  app:
+    build: .
+    ports:
+      - "8001:8000"
+    environment:
+      - POSTGRES_HOST=postgres
+      - REDIS_HOST=redis
+      - CENTRIFUGO_HOST=centrifugo
+      - SECRET_KEY=your-secret-key-here-change-in-production
+      - CENTRIFUGO_API_KEY=your-centrifugo-api-key-change-in-production
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      centrifugo:
+        condition: service_healthy
+    volumes:
+      - .:/app
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+volumes:
+  postgres_data:
+  redis_data: 
